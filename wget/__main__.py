@@ -1,25 +1,47 @@
 #!/usr/bin/env python3
 import argparse
 import os
+import shutil
 import subprocess
 import sys
 
+# Configurable parallelism: env ARIA2C_STUB_SPLIT / ARIA2C_STUB_CONNECTIONS
+# (defaults 8/8, matching the kernel.org benchmark). Set ARIA2C_STUB_SPLIT=1
+# to disable splitting for hosts where it hurts.
+PROG = "wget"
+SPLIT = os.environ.get("ARIA2C_STUB_SPLIT", "8")
+CONNECTIONS = os.environ.get("ARIA2C_STUB_CONNECTIONS", "8")
+
+def _orig_binary():
+  # Prefer <prog>-orig (Debian/Arch install), else /usr/bin/<prog> if it is
+  # not this wrapper itself (PATH-shadow install on Garuda).
+  for cand in (f"{PROG}-orig", f"/usr/bin/{PROG}", f"/bin/{PROG}"):
+    path = shutil.which(cand) if not cand.startswith("/") else (cand if os.path.exists(cand) else None)
+    if path and os.path.realpath(path) != os.path.realpath(sys.argv[0]):
+      return path
+  return f"{PROG}-orig"
+
 def exec_orig():
   print("Using wget:")
-  cmd = []
-  cmd.append('wget-orig')
-  iterArgs = iter(sys.argv)
-  next(iterArgs)
-  for arg in iterArgs:
-    cmd.append(arg)
-
-  # remove "--orig" if present
-  if '--orig' in cmd: cmd.remove('--orig')
-
+  cmd = [_orig_binary()] + [a for a in sys.argv[1:] if a != "--orig"]
   subprocess.run(cmd)
 
+class _QuietParser(argparse.ArgumentParser):
+  def error(self, message):
+    raise ValueError(message)
+
+def _parse(parser, argv):
+  # Unknown/unreplicable flags must fall back to the original program,
+  # not crash argparse. -h/--help also goes to the original (full help).
+  if any(a in ("-h", "--help") for a in argv):
+    exec_orig(); sys.exit(0)
+  try:
+    return parser.parse_args(argv)
+  except (SystemExit, ValueError):
+    exec_orig(); sys.exit(0)
+
 def main(args=sys.argv[1:]):
-  parser = argparse.ArgumentParser(
+  parser = _QuietParser(
             description='GNU Wget stub for aria2c.\n' +
             'Mandatory arguments to long options are mandatory for short options too.',
             prog='wget', usage='%(prog)s [OPTION]... [URL]...', formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -79,6 +101,13 @@ def main(args=sys.argv[1:]):
   https_opt.add_argument('--private-key', help="private key file. PEM format for aria2c")
   https_opt.add_argument('--private-key-type', help="private key type, PEM or DER")
   https_opt.add_argument('--ca-certificate', help="file with the bundle of CAs. PEM format for aria2c.")
+  https_opt.add_argument('--no-check-certificate', action='store_true', help="don't validate SSL certificates")
+  https_opt.add_argument('--ca-directory', help="directory with CA certificates (unreplicable -> fallback)")
+  https_opt.add_argument('--progress', metavar="TYPE", help="progress meter type (aria2c has its own)")
+  https_opt.add_argument('--content-disposition', action='store_true', help="use Content-Disposition filename")
+  https_opt.add_argument('--trust-server-names', action='store_true', help="use server filenames")
+  https_opt.add_argument('--no-host-directories', action='store_true', help="don't create host directories")
+  https_opt.add_argument('--force-directories', action='store_true', help="force directory creation")
 
   ftp_opt = parser.add_argument_group('FTP options')
   ftp_opt.add_argument('--ftp-user', help="set ftp user to USER")
@@ -86,17 +115,19 @@ def main(args=sys.argv[1:]):
   ftp_opt.add_argument('--no-passive-ftp', action='store_true', help='disable the "passive" transfer mode')
 
   parser.add_argument('args', nargs=argparse.REMAINDER, help=argparse.SUPPRESS)
-  args = parser.parse_args(args)
+  args = _parse(parser, args)
 
-  if (len(args.args) == 0 and args.orig is False and
+  if (len(args.args) == 0 and args.orig is False and args.ca_directory is None and
     (args.private_key_type == None or args.private_key_type == "PEM")):
     # construct aria2c command
     cmd = []
     cmd.append("aria2c")
+    cmd += ["-s", SPLIT, "-x", CONNECTIONS]
     # conditions for executing original
     if args.output_file != None:
       # remove this file, so new data is written
-      os.remove(args.output_file)
+      try: os.remove(args.output_file)
+      except OSError: pass
       cmd.append("-l")
       cmd.append(args.output_file)
     if args.append_output != None:
@@ -114,8 +145,11 @@ def main(args=sys.argv[1:]):
       cmd.append("-m")
       cmd.append(args.tries)
     if args.output_document != None:
-      cmd.append("-o")
-      cmd.append(args.output_document)
+      if os.path.isabs(args.output_document):
+        cmd.append("--dir=" + os.path.dirname(args.output_document))
+        cmd.append("-o"); cmd.append(os.path.basename(args.output_document))
+      else:
+        cmd.append("-o"); cmd.append(args.output_document)
     if args.no_clobber == True:
       cmd.append("--auto-file-renaming=false")
     if args.no_netrc == True:
@@ -137,8 +171,7 @@ def main(args=sys.argv[1:]):
       cmd.append("--interface")
       cmd.append(args.bind_address)
     if args.limit_rate != None:
-      cmd.append("--max-overall-download-limit=")
-      cmd.append(args.limit_rate)
+      cmd.append(f"--max-overall-download-limit={args.limit_rate}")
     if args.ignore_case == True:
       cmd.append("--auto-file-renaming=false")
     if args.inet4_only == True:
@@ -191,6 +224,8 @@ def main(args=sys.argv[1:]):
     if args.auth_no_challenge == False:
       cmd.append("--http-auth-challenge=true")
 
+    if args.no_check_certificate == True:
+      cmd.append("--check-certificate=false")
     if args.certificate != None:
       cmd.append("--certificate")
       cmd.append(args.certificate)

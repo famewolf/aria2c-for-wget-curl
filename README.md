@@ -1,109 +1,74 @@
 # aria2c-for-wget-curl
-Stubs of wget and curl for aria2c to download large files using Debian alternatives subsystem instead of changing the shell scripts.
-aria2c is better when compareed to wget/curl because it tries to utilize your maximum download bandwidth.
-Since, changing shell scripts from wget/curl to equivalent aria2c cli takes time, this stub translates the wget/curl command to equivalent aria2c command and executes it.
-If not possible to do so, it executes the original command.
 
-## Instructions for setup
-* Install aria2c
-* Install wget and(or) curl
+Stubs of `wget` and `curl` that translate supported flags to an `aria2c`
+command (`-s 8 -x 8` by default: 8 splits, 8 connections per server) and
+fall back to the original binary whenever a flag cannot be replicated.
+The stub is a single Python script per tool; there is no pip package —
+`setup.py` is vestigial.
 
-### Wget
-* Copy original wget to wget-orig
-```console
-$ sudo cp /usr/bin/wget /usr/bin/wget-orig
-```
-* Install the aria2stub package.
-```console
-$ pip3 install aria2stub
-```
-Now `wget` command runs the stub as default for the current user.
+## Install (one-liner, no pip)
 
-##### (BELOW STEPS ARE OPTIONAL) Make all users execute the stub by default.
-* Move the installed binary(default=/usr/local/bin/) to /usr/bin/.
-```console
-$ sudo mv /usr/local/bin/wget /usr/bin/wget-stub
-```
-* Use update-alternatives to set default binary.
- ```console
-$ sudo update-alternatives --install /usr/bin/wget wget /usr/bin/wget-orig 30
-update-alternatives: using /usr/bin/wget-orig to provide /usr/bin/wget (wget) in auto mode
-$ sudo update-alternatives --install /usr/bin/wget wget /usr/bin/wget-stub 40
-update-alternatives: using /usr/bin/wget-stub to provide /usr/bin/wget (wget) in auto mode
-```
-* Verify that wget-stub is default
- ```console
-$ sudo update-alternatives --config wget
-There are 2 choices for the alternative wget (providing /usr/bin/wget).
-
-    Selection Path Priority Status
-
-  ------------------------------------------------------------
-
-  * 0 /usr/bin/wget-stub 40 auto mode
-
-    1 /usr/bin/wget-orig 30 manual mode
-
-    2 /usr/bin/wget-stub 40 manual mode
-Press <enter> to keep the current choice[*], or type selection number:
+```sh
+curl -fsSL https://raw.githubusercontent.com/famewolf/aria2c-for-wget-curl/master/install.sh | sh
 ```
 
-* The setup is ready, try using wget now.
+`install.sh` downloads the two stub scripts, installs `aria2` (apt on
+Debian/Ubuntu, pacman on Arch/Garuda), keeps the real binaries as
+`wget-orig`/`curl-orig` for fallback, and registers the stubs via
+`update-alternatives` (Debian) or `~/.local/bin` PATH shadow (Arch).
+Set `ARIA2C_STUB_BASE` to override the download base; running from a local
+checkout uses the local files. Manual steps below remain the reference.
 
-### Curl
-* Copy original curl to curl-orig
-```console
-$ sudo cp /usr/bin/curl /usr/bin/curl-orig
-```
-* Install the aria2stub package.
-```console
-$ pip3 install aria2stub
-```
-Now `curl` command runs the stub as default for the current user.
+## Configure parallelism
 
-##### (BELOW STEPS ARE OPTIONAL) Make all users to execute the stub by default.
-* Move the installed binary(default=/usr/local/bin/) to /usr/bin/.
-```console
-$ sudo cp /usr/local/bin/curl /usr/bin/curl-stub
-```
-* Use update-alternatives to set default binary
- ```console
-$ sudo update-alternatives --install /usr/bin/curl curl /usr/bin/curl-orig 30
-update-alternatives: using /usr/bin/curl-orig to provide /usr/bin/curl (curl) in auto mode
-$ sudo update-alternatives --install /usr/bin/curl curl /usr/bin/curl-stub 40
-update-alternatives: using /usr/bin/curl-stub to provide /usr/bin/curl (curl) in auto mode
-```
-* Verify that curl-stub is default
- ```console
-$ sudo update-alternatives --config curl
-There are 2 choices for the alternative curl (providing /usr/bin/curl).
+Defaults are 8 splits / 8 connections. Override per-invocation:
 
-    Selection Path Priority Status
-
-  ------------------------------------------------------------
-
-  * 0 /usr/bin/curl-stub 40 auto mode
-
-    1 /usr/bin/curl-orig 30 manual mode
-
-    2 /usr/bin/curl-stub 40 manual mode
-Press <enter> to keep the current choice[*], or type selection number:
+```sh
+ARIA2C_STUB_SPLIT=16 ARIA2C_STUB_CONNECTIONS=16 wget https://example.com/big.iso
+ARIA2C_STUB_SPLIT=1 wget https://example.com/small.txt   # single connection
 ```
 
-* The setup is ready, try using curl now.
+## Debian / Ubuntu (update-alternatives)
+
+```sh
+sudo apt install aria2 wget curl
+sudo cp /usr/bin/wget /usr/bin/wget-orig
+sudo cp /usr/bin/curl /usr/bin/curl-orig
+# install wget/__main__.py as /usr/bin/wget-stub and curl/__main__.py as /usr/bin/curl-stub
+sudo update-alternatives --install /usr/bin/wget wget /usr/bin/wget-orig 30
+sudo update-alternatives --install /usr/bin/wget wget /usr/bin/wget-stub 40
+sudo update-alternatives --install /usr/bin/curl curl /usr/bin/curl-orig 30
+sudo update-alternatives --install /usr/bin/curl curl /usr/bin/curl-stub 40
+```
+
+The stub resolves the original binary as `<prog>-orig`, then `/usr/bin/<prog>`,
+skipping itself. `-h`/`--help`, unknown flags, and unreplicable flags
+(`-f`, `-I`, `-w`, `-D`, `-J`, `-C`, `-G`, auth, `--cookie-jar`, …) run the
+original silently. Pass `--orig` to force the original.
+
+Revert: `sudo update-alternatives --config wget` (and `curl`), pick `-orig`.
+
+## Arch / other (PATH shadow)
+
+No `update-alternatives`. Copy the stub to `~/.local/bin/wget` and
+`~/.local/bin/curl` (ahead of `/usr/bin` in PATH). The original is found at
+`/usr/bin/<prog>`. `wget-orig`/`curl-orig` copies are optional but take
+precedence if present.
+
+## Flag coverage (2026-12-25)
+
+Tested against aria2c 1.36/1.37, wget 1.21/1.25, curl 7.88/8.24.
+Covered: `-O`/`-o` (absolute and relative), `-c`/`-C -` (resume),
+`-P`/`--directory-prefix`, `--limit-rate`, `-m`/`--max-time`, `-k`/`--insecure`
+(`--check-certificate=false`), `-L`, `-v`, `-#`, `--progress`, headers,
+proxy, user-agent, referer, `--timeout`, `--netrc`, `--no-cookies`,
+`--content-disposition`, `--header`, `--connect-timeout`, `--max-filesize`.
+Not covered (falls back to original): upload, cookies, auth, HEAD,
+write-out formats, directory listings, `--http1.1`/`--http2` (accepted,
+ignored), `.curlrc`.
 
 ## Note
-* If command cannot be translated to aria2c equivalent, then it falls back to the corresponding program.
-* Use --orig flag to use the original program.
-* .curlrc is not supported as of now
-* To revert back to using the original command(if followed optional approach), run the following command for wget(similarly for curl):
- ```console
-$ sudo update-alternatives --config wget
-```
 
-### Curl
-* only files are supported for --cookie flag
-
-## Screenshots
-![wget-aria2c](https://raw.githubusercontent.com/SaiHarshaK/aria2c-for-wget-curl/master/wget/screenshots/wget-aria.png)
-![wget-orig](https://raw.githubusercontent.com/SaiHarshaK/aria2c-for-wget-curl/master/wget/screenshots/wget-orig.png)
+* If a command cannot be translated, it falls back to the original program.
+* Use `--orig` to use the original program.
+* `.curlrc` is not supported.

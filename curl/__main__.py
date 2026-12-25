@@ -1,25 +1,47 @@
 #!/usr/bin/env python3
 import argparse
 import os
+import shutil
 import subprocess
 import sys
 
+# Configurable parallelism: env ARIA2C_STUB_SPLIT / ARIA2C_STUB_CONNECTIONS
+# (defaults 8/8, matching the kernel.org benchmark). Set ARIA2C_STUB_SPLIT=1
+# to disable splitting for hosts where it hurts.
+PROG = "curl"
+SPLIT = os.environ.get("ARIA2C_STUB_SPLIT", "8")
+CONNECTIONS = os.environ.get("ARIA2C_STUB_CONNECTIONS", "8")
+
+def _orig_binary():
+  # Prefer <prog>-orig (Debian/Arch install), else /usr/bin/<prog> if it is
+  # not this wrapper itself (PATH-shadow install on Garuda).
+  for cand in (f"{PROG}-orig", f"/usr/bin/{PROG}", f"/bin/{PROG}"):
+    path = shutil.which(cand) if not cand.startswith("/") else (cand if os.path.exists(cand) else None)
+    if path and os.path.realpath(path) != os.path.realpath(sys.argv[0]):
+      return path
+  return f"{PROG}-orig"
+
 def exec_orig():
   print("Using curl:")
-  cmd = []
-  cmd.append('curl-orig')
-  iterArgs = iter(sys.argv)
-  next(iterArgs)
-  for arg in iterArgs:
-    cmd.append(arg)
-
-  # remove "--orig" if present
-  if '--orig' in cmd: cmd.remove('--orig')
-
+  cmd = [_orig_binary()] + [a for a in sys.argv[1:] if a != "--orig"]
   subprocess.run(cmd)
 
+class _QuietParser(argparse.ArgumentParser):
+  def error(self, message):
+    raise ValueError(message)
+
+def _parse(parser, argv):
+  # Unknown/unreplicable flags must fall back to the original program,
+  # not crash argparse. -h/--help also goes to the original (full help).
+  if any(a in ("-h", "--help") for a in argv):
+    exec_orig(); sys.exit(0)
+  try:
+    return parser.parse_args(argv)
+  except (SystemExit, ValueError):
+    exec_orig(); sys.exit(0)
+
 def main(args=sys.argv[1:]):
-  parser = argparse.ArgumentParser(
+  parser = _QuietParser(
             description='Curl stub for aria2c.',
             prog='curl', usage='%(prog)s [options...] <url>', formatter_class=argparse.RawDescriptionHelpFormatter)
   parser.add_argument('source', metavar='URLs', type=str, nargs='+', help=argparse.SUPPRESS)
@@ -65,10 +87,28 @@ def main(args=sys.argv[1:]):
   parser.add_argument('--tlsv1.2', action='store_true', help="Use TLSv1.2 or greater")
   parser.add_argument('-u', '--user', metavar='user:password', help="Server user and password")
   parser.add_argument('-A', '--user-agent', metavar='name', help="Send User-Agent <name> to server")
+  parser.add_argument('-k', '--insecure', action='store_true', help="Don't verify peer certificate")
+  parser.add_argument('-L', '--location', action='store_true', help="Follow redirects (aria2c does by default)")
+  parser.add_argument('-m', '--max-time', metavar='seconds', help="Maximum time for the whole operation")
+  parser.add_argument('-v', '--verbose', action='store_true', help="Verbose (aria2c shows its own progress)")
+  parser.add_argument('-#', '--progress-bar', action='store_true', help="Progress bar (aria2c shows its own)")
+  parser.add_argument('-f', '--fail', action='store_true', help="Fail silently on HTTP errors (unreplicable)")
+  parser.add_argument('-I', '--head', action='store_true', help="HEAD request only (unreplicable)")
+  parser.add_argument('-w', '--write-out', metavar='format', help="Write output format (unreplicable)")
+  parser.add_argument('-D', '--dump-header', metavar='file', help="Dump headers to file (unreplicable)")
+  parser.add_argument('-J', '--remote-header-name', action='store_true', help="Use Content-Disposition filename")
+  parser.add_argument('-C', '--continue-at', metavar='offset', help="Resume at offset ('-' = auto)")
+  parser.add_argument('-G', '--get', action='store_true', help="PUT data with GET (unreplicable)")
+  parser.add_argument('--http1.1', action='store_true', help="Use HTTP/1.1")
+  parser.add_argument('--http2', action='store_true', help="Use HTTP/2")
 
   parser.add_argument('args', nargs=argparse.REMAINDER, help=argparse.SUPPRESS)
-  args = parser.parse_args(args)
+  args = _parse(parser, args)
 
+  if (args.fail or args.head or args.write_out is not None or args.dump_header is not None
+      or args.get or (args.continue_at is not None and args.continue_at != '-')
+      or args.sslv3):
+    exec_orig(); return
   if (len(args.args) == 0 and args.orig is False and
     (args.output != None or args.remote_name == True  or args.remote_name_all == True) and
     (args.cert_type == None or args.cert_type == "PEM") and
@@ -77,6 +117,7 @@ def main(args=sys.argv[1:]):
     # construct aria2c command
     cmd = []
     cmd.append("aria2c")
+    cmd += ["-s", SPLIT, "-x", CONNECTIONS]
     # conditions for executing original
     path = ""
     if args.capath != None:
@@ -109,8 +150,11 @@ def main(args=sys.argv[1:]):
       print("curl: (67) Login denied")
       sys.exit()
     if args.output != None:
-      cmd.append("-o")
-      cmd.append(args.output)
+      if os.path.isabs(args.output):
+        cmd.append("--dir=" + os.path.dirname(args.output))
+        cmd.append("-o"); cmd.append(os.path.basename(args.output))
+      else:
+        cmd.append("-o"); cmd.append(args.output)
     if args.hostpubmd5 != None:
       arg_build = "--ssh-host-key-md=" + "md5=" + args.hostpubmd5
       cmd.append(arg_build)
@@ -120,7 +164,7 @@ def main(args=sys.argv[1:]):
     if args.ipv4 == True:
       cmd.append("--disable-ipv6")
     if args.key != None:
-      cmd.append("--interface")
+      cmd.append("--private-key")
       cmd.append(args.key)
     if args.limit_rate != None:
       cmd.append("--max-overall-download-limit")
@@ -138,20 +182,13 @@ def main(args=sys.argv[1:]):
     if args.proto_default != None:
       default_proto = args.proto_default
     if args.proxy != None:
-      # check if protocol is mentioned
-      proto = ""
-      if '://' in proxy:
-        # get protocol
+      if '://' in args.proxy:
         proto = args.proxy.split('://')[0]
-        if (proto != "http" or proto != "https"):
-          exec_orig()
-          sys.exit()
-      # proxy-default is http
-      url = ""
-      if proto == "": # update proxy url
-        url = "http://" + args.proxy
-      cmd.append("--all-proxy")
-      cmd.append(args.noproxy)
+        if proto not in ("http", "https"):
+          exec_orig(); sys.exit(0)
+        cmd.append("--all-proxy"); cmd.append(args.proxy)
+      else:
+        cmd.append("--all-proxy"); cmd.append("http://" + args.proxy)
     if args.proxy_user != None:
       creds = args.proxy_user.split(":")
       if creds[0] != "":
@@ -202,6 +239,12 @@ def main(args=sys.argv[1:]):
         cmd.append(creds[1])
         cmd.append("--ftp-passwd")
         cmd.append(creds[1])
+    if args.insecure == True:
+      cmd.append("--check-certificate=false")
+    if args.max_time != None:
+      cmd.append("--timeout"); cmd.append(args.max_time)
+    if args.continue_at == '-':
+      cmd.append("-c")
     if args.user_agent != None:
       cmd.append("--user-agent")
       cmd.append(args.user_agent)
@@ -209,7 +252,7 @@ def main(args=sys.argv[1:]):
     if args.header != None:
       for header in args.header:
         # check if file is passed
-        if ('@' in args.header):
+        if ('@' in header):
           exec_orig()
           sys.exit()
         cmd.append("--header")
