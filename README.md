@@ -19,9 +19,10 @@ Debian/Ubuntu, pacman on Arch/Garuda), keeps the real binaries as
 Set `ARIA2C_STUB_BASE` to override the download base; running from a local
 checkout uses the local files. Manual steps below remain the reference.
 
-## Configure parallelism
+## Configure parallelism (optional — nothing to set by default)
 
-Defaults are 8 splits / 8 connections. Override per-invocation:
+Plain `wget`/`curl` already use aria2c with 8 splits / 8 connections.
+Existing scripts need no changes. The env vars below only tune that:
 
 ```sh
 ARIA2C_STUB_SPLIT=16 ARIA2C_STUB_CONNECTIONS=16 wget https://example.com/big.iso
