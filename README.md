@@ -49,6 +49,22 @@ original silently. Pass `--orig` to force the original.
 
 Revert: `sudo update-alternatives --config wget` (and `curl`), pick `-orig`.
 
+## Uninstall
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/famewolf/aria2c-for-wget-curl/master/uninstall.sh | sh
+```
+
+Removes the stubs and restores the original binaries (Debian: drops the
+stub alternative and puts the real binary back at `/usr/bin/<prog>`;
+Arch: removes the `~/.local/bin` shadows).
+
+`install.sh` checks for `aria2c`, `wget`, `curl`, and `python3` first and
+installs only what's missing (prompts on a TTY; auto-installs when piped;
+`ARIA2C_STUB_ASSUME_YES=1` / `ARIA2C_STUB_NO_INSTALL=1` override). `aria2c`
+is required — if it still isn't installed after the attempt, no stubs are
+installed. A missing `wget`/`curl` skips just that stub.
+
 ## Arch / other (PATH shadow)
 
 No `update-alternatives`. Copy the stub to `~/.local/bin/wget` and
