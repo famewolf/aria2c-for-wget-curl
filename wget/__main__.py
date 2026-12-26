@@ -24,7 +24,7 @@ def _orig_binary():
 def exec_orig():
   print("Using wget:")
   cmd = [_orig_binary()] + [a for a in sys.argv[1:] if a != "--orig"]
-  subprocess.run(cmd)
+  sys.exit(subprocess.run(cmd).returncode)
 
 class _QuietParser(argparse.ArgumentParser):
   def error(self, message):
@@ -118,6 +118,7 @@ def main(args=sys.argv[1:]):
   args = _parse(parser, args)
 
   if (len(args.args) == 0 and args.orig is False and args.ca_directory is None and
+    not args.content_disposition and not args.trust_server_names and
     (args.private_key_type == None or args.private_key_type == "PEM")):
     # construct aria2c command
     cmd = []
@@ -150,8 +151,8 @@ def main(args=sys.argv[1:]):
         cmd.append("-o"); cmd.append(os.path.basename(args.output_document))
       else:
         cmd.append("-o"); cmd.append(args.output_document)
-    if args.no_clobber == True:
-      cmd.append("--auto-file-renaming=false")
+    # --no-clobber: aria2c default (--allow-overwrite=false) already refuses
+    # to overwrite, so this is a no-op.
     if args.no_netrc == True:
       cmd.append("--no-netrc")
     if args.contin == True:
@@ -172,8 +173,8 @@ def main(args=sys.argv[1:]):
       cmd.append(args.bind_address)
     if args.limit_rate != None:
       cmd.append(f"--max-overall-download-limit={args.limit_rate}")
-    if args.ignore_case == True:
-      cmd.append("--auto-file-renaming=false")
+    # --ignore-case affects wget's filename matching only; no aria2c
+    # equivalent and no effect on a plain download. No-op.
     if args.inet4_only == True:
       cmd.append("--disable-ipv6")
     if args.user != None:
@@ -202,10 +203,10 @@ def main(args=sys.argv[1:]):
     if args.no_cache == True:
       cmd.append("--http-no-cache")
     if args.proxy_user != None:
-      cmd.append("--http-proxy-user")
+      cmd.append("--all-proxy-user")
       cmd.append(args.proxy_user)
     if args.proxy_password != None:
-      cmd.append("--http-proxy-passwd")
+      cmd.append("--all-proxy-passwd")
       cmd.append(args.proxy_password)
     if args.referer != None:
       cmd.append("--referer")
@@ -221,8 +222,8 @@ def main(args=sys.argv[1:]):
     if args.save_cookies != None:
       cmd.append("--save-cookies")
       cmd.append(args.save_cookies)
-    if args.auth_no_challenge == False:
-      cmd.append("--http-auth-challenge=true")
+    if args.auth_no_challenge == True:
+      cmd.append("--http-auth-challenge=false")
 
     if args.no_check_certificate == True:
       cmd.append("--check-certificate=false")
@@ -254,7 +255,7 @@ def main(args=sys.argv[1:]):
       cmd.append(source)
 
     print("Using aria2c:")
-    subprocess.run(cmd)
+    sys.exit(subprocess.run(cmd).returncode)
 
   else:
     exec_orig()

@@ -24,7 +24,7 @@ def _orig_binary():
 def exec_orig():
   print("Using curl:")
   cmd = [_orig_binary()] + [a for a in sys.argv[1:] if a != "--orig"]
-  subprocess.run(cmd)
+  sys.exit(subprocess.run(cmd).returncode)
 
 class _QuietParser(argparse.ArgumentParser):
   def error(self, message):
@@ -69,6 +69,18 @@ def main(args=sys.argv[1:]):
   parser.add_argument('--noproxy', metavar='no-proxy-list', help="List of hosts which do not use proxy")
   parser.add_argument('-o', '--output', metavar='filename', help="Write to file instead of stdout")
   parser.add_argument('--proto-default', metavar='protocol', help="Use PROTOCOL for any URL missing a scheme")
+  parser.add_argument('--output-dir', metavar='dir', help="Directory to write output files to")
+  parser.add_argument('--dns-servers', metavar='servers', help="DNS servers (unreplicable -> fallback)")
+  parser.add_argument('--max-redirs', metavar='num', help="Max redirects (unreplicable -> fallback)")
+  parser.add_argument('--max-filesize', metavar='bytes', help="Abort if file exceeds size (unreplicable -> fallback)")
+  parser.add_argument('-S', '--show-error', action='store_true', help="Show error (aria2c always shows errors)")
+  parser.add_argument('-N', '--no-buffer', action='store_true', help="No buffering (no-op for aria2c)")
+  parser.add_argument('--no-progress-meter', action='store_true', help="No progress meter (maps to -q)")
+  parser.add_argument('-6', '--ipv6', action='store_true', help="Resolve names to IPv6 addresses")
+  parser.add_argument('-0', '--http1.0', dest='http1_0', action='store_true', help="HTTP/1.0 (unreplicable -> fallback)")
+  parser.add_argument('--retry-all-errors', action='store_true', help="Retry on all errors (aria2c default)")
+  parser.add_argument('-n', '--netrc', action='store_true', help="Use .netrc (aria2c default)")
+  parser.add_argument('--no-netrc', action='store_true', help="Do not use .netrc")
   parser.add_argument('-x', '--proxy', metavar='[protocol://]host[:port]', help="Use this proxy")
   parser.add_argument('-p', '--proxytunnel', action='store_true', help="Operate through an HTTP proxy tunnel (using CONNECT)")
   parser.add_argument('-U', '--proxy-user', metavar='user:password', help="Proxy user and password")
@@ -98,6 +110,7 @@ def main(args=sys.argv[1:]):
   parser.add_argument('-D', '--dump-header', metavar='file', help="Dump headers to file (unreplicable)")
   parser.add_argument('-J', '--remote-header-name', action='store_true', help="Use Content-Disposition filename")
   parser.add_argument('-C', '--continue-at', metavar='offset', help="Resume at offset ('-' = auto)")
+  parser.add_argument('-c', action='store_true', help="Resume from previous size (same as -C -)")
   parser.add_argument('-G', '--get', action='store_true', help="PUT data with GET (unreplicable)")
   parser.add_argument('--http1.1', action='store_true', help="Use HTTP/1.1")
   parser.add_argument('--http2', action='store_true', help="Use HTTP/2")
@@ -107,7 +120,9 @@ def main(args=sys.argv[1:]):
 
   if (args.fail or args.head or args.write_out is not None or args.dump_header is not None
       or args.get or (args.continue_at is not None and args.continue_at != '-')
-      or args.sslv3):
+      or args.sslv3 or args.dns_servers is not None or args.max_redirs is not None
+      or args.max_filesize is not None or args.http1_0 or args.capath is not None
+      or args.disallow_username_in_url):
     exec_orig(); return
   if (len(args.args) == 0 and args.orig is False and
     (args.output != None or args.remote_name == True  or args.remote_name_all == True) and
@@ -118,14 +133,9 @@ def main(args=sys.argv[1:]):
     cmd = []
     cmd.append("aria2c")
     cmd += ["-s", SPLIT, "-x", CONNECTIONS]
-    # conditions for executing original
-    path = ""
-    if args.capath != None:
-      path += args.capath
     if args.cacert != None:
       cmd.append("--ca-certificate")
-      path += args.cacert
-      cmd.append(path)
+      cmd.append(args.cacert)
     if args.cert != None:
       # check if ':' is present
       if ':' in args.cert:
@@ -146,15 +156,17 @@ def main(args=sys.argv[1:]):
     if args.cookie_jar != None:
       cmd.append("--save-cookies")
       cmd.append(args.cookie_jar)
-    if args.disallow_username_in_url == True:
-      print("curl: (67) Login denied")
-      sys.exit()
     if args.output != None:
       if os.path.isabs(args.output):
         cmd.append("--dir=" + os.path.dirname(args.output))
         cmd.append("-o"); cmd.append(os.path.basename(args.output))
+      elif args.output_dir != None:
+        cmd.append("--dir=" + args.output_dir)
+        cmd.append("-o"); cmd.append(args.output)
       else:
         cmd.append("-o"); cmd.append(args.output)
+    elif args.output_dir != None:
+      cmd.append("--dir=" + args.output_dir)
     if args.hostpubmd5 != None:
       arg_build = "--ssh-host-key-md=" + "md5=" + args.hostpubmd5
       cmd.append(arg_build)
@@ -243,7 +255,7 @@ def main(args=sys.argv[1:]):
       cmd.append("--check-certificate=false")
     if args.max_time != None:
       cmd.append("--timeout"); cmd.append(args.max_time)
-    if args.continue_at == '-':
+    if args.continue_at == '-' or args.c:
       cmd.append("-c")
     if args.user_agent != None:
       cmd.append("--user-agent")
@@ -258,12 +270,21 @@ def main(args=sys.argv[1:]):
         cmd.append("--header")
         cmd.append(header)
 
+    if args.ipv6 == True:
+      cmd.append("--disable-ipv6=false")
+    if args.no_netrc == True:
+      cmd.append("--no-netrc")
+    elif args.netrc == True:
+      cmd.append("--no-netrc=false")
+    if args.no_progress_meter == True:
+      cmd.append("-q")
     for source in args.source:
-      # need to add proto-default stuff here
+      if args.proto_default and "://" not in source:
+        source = args.proto_default + "://" + source
       cmd.append(source)
 
     print("Using aria2c:")
-    subprocess.run(cmd)
+    sys.exit(subprocess.run(cmd).returncode)
 
   else:
     exec_orig()
