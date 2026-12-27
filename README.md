@@ -81,54 +81,148 @@ binary ran. Tested against aria2c 1.37, wget 1.25, curl 8.24.
 
 ### curl
 
-Mapped: `-o`/`--output` (absolute path → `--dir` + basename), `-c`/`-C -`
-(resume → `-c`), `-L` (redirects are aria2c default), `-k`/`--insecure`
-(`--check-certificate=false`), `-m`/`--max-time` (`--timeout`, connection
-timeout — approximation of a total-time cap), `--connect-timeout`,
-`--retry` (`-m`), `--retry-delay` (`--retry-wait`), `--limit-rate`
-(`--max-overall-download-limit`), `--speed-limit` (`--lowest-speed-limit`),
-`--cacert` (`--ca-certificate`), `--cert`/`--key` (PEM only),
-`--cookie` (`--load-cookies`), `--cookie-jar` (`--save-cookies`), `-x`
-(`--all-proxy`), `-U` (`--all-proxy-user`/`--all-proxy-passwd`), `-p`
-(`--all-proxy-tunnel`), `-A` (`--user-agent`), `-e` (`--referer`),
-`-H`/`--header` (no `@file` form), `-u` (`--http-user`/`--http-passwd`),
-`-4` (`--disable-ipv6`), `-6` (`--disable-ipv6=false`), `-n`/`--netrc`
-(`--no-netrc=false`), `--no-netrc`, `-s` (`-q`), `--output-dir` (`--dir`),
-`--proto-default` (prepends scheme to schemeless URLs).
+#### Mapped
 
-No-op (accepted, aria2c default matches): `-O`, `-R`/`--remote-time`,
-`--create-dirs`, `-v`, `-#`, `-S`, `-N`, `--http1.1`, `--http2`,
-`--retry-all-errors`, `--no-progress-meter` (`-q`).
+| Flag | aria2c |
+|---|---|
+| `-o` / `--output` | `--dir` + basename (absolute path) |
+| `-c` / `-C -` | `-c` (resume) |
+| `-L` | — (redirects are aria2c default) |
+| `-k` / `--insecure` | `--check-certificate=false` |
+| `-m` / `--max-time` | `--timeout` (connection timeout; approximation of a total-time cap) |
+| `--connect-timeout` | — |
+| `--retry` | `-m` |
+| `--retry-delay` | `--retry-wait` |
+| `--limit-rate` | `--max-overall-download-limit` |
+| `--speed-limit` | `--lowest-speed-limit` |
+| `--cacert` | `--ca-certificate` |
+| `--cert` / `--key` | — (PEM only) |
+| `--cookie` | `--load-cookies` |
+| `--cookie-jar` | `--save-cookies` |
+| `-x` | `--all-proxy` |
+| `-U` | `--all-proxy-user` / `--all-proxy-passwd` |
+| `-p` | `--all-proxy-tunnel` |
+| `-A` | `--user-agent` |
+| `-e` | `--referer` |
+| `-H` / `--header` | — (no `@file` form) |
+| `-u` | `--http-user` / `--http-passwd` |
+| `-4` | `--disable-ipv6` |
+| `-6` | `--disable-ipv6=false` |
+| `-n` / `--netrc` | `--no-netrc=false` |
+| `--no-netrc` | — |
+| `-s` | `-q` |
+| `--output-dir` | `--dir` |
+| `--proto-default` | prepends scheme to schemeless URLs |
 
-Fallback (aria2c cannot replicate): `-f`, `-I`, `-w`, `-D`, `-G`, `-J`,
-`-C <offset>`, `-2`/`-3`, `--http1.0`, `--capath`, `--dns-servers`,
-`--max-redirs`, `--max-filesize`, `--disallow-username-in-url`, upload
-(`-T`, `-d`, `-F`), auth, `--trace`, `--resolve`, `--connect-to`,
-`--abstract-unix-socket`, `.curlrc`.
+#### No-op (accepted; aria2c default matches)
+
+| Flag | aria2c |
+|---|---|
+| `-O` | — |
+| `-R` / `--remote-time` | — |
+| `--create-dirs` | — |
+| `-v` | — |
+| `-#` | — |
+| `-S` | — |
+| `-N` | — |
+| `--http1.1` | — |
+| `--http2` | — |
+| `--retry-all-errors` | — |
+| `--no-progress-meter` | `-q` |
+
+#### Fallback (aria2c cannot replicate)
+
+| Flag |
+|---|
+| `-f` |
+| `-I` |
+| `-w` |
+| `-D` |
+| `-G` |
+| `-J` |
+| `-C <offset>` |
+| `-2` / `-3` |
+| `--http1.0` |
+| `--capath` |
+| `--dns-servers` |
+| `--max-redirs` |
+| `--max-filesize` |
+| `--disallow-username-in-url` |
+| upload (`-T`, `-d`, `-F`) |
+| auth |
+| `--trace` |
+| `--resolve` |
+| `--connect-to` |
+| `--abstract-unix-socket` |
+| `.curlrc` |
 
 ### wget
 
-Mapped: `-O` (absolute path → `--dir` + basename), `-c` (resume), `-t`
-(`-m`), `-T` (`-t`), `--connect-timeout`, `--limit-rate`
-(`--max-overall-download-limit`), `--bind-address` (`--interface`),
-`-P` (`--dir`), `-q` (`-q`), `-d` (`--log-level=debug`), `-o`/`-a`
-(`-l`), `-i` (`-i`), `-N` (`--conditional-get`), `--header`,
-`--referer`, `-U`, `--http-user`/`--http-password`, `--proxy-user`/
-`--proxy-password` (`--all-proxy-user`/`--all-proxy-passwd`), `--user`/
-`--password` (`--http-*` + `--ftp-*`), `--no-cache` (`--http-no-cache`),
-`--no-http-keep-alive`, `--load-cookies`, `--save-cookies`,
-`--no-check-certificate`, `--certificate`, `--private-key`,
-`--ca-certificate`, `--ftp-user`/`--ftp-password`, `--no-passive-ftp`
-(`--ftp-pasv=false`), `--no-netrc`, `--auth-no-challenge`
-(`--http-auth-challenge=false`), `--wait` (`--retry-wait`).
+#### Mapped
 
-No-op: `-v`, `-nv`, `--progress`, `--no-host-directories`,
-`--force-directories`, `--retry-connrefused`, `--no-clobber`
-(aria2c default refuses overwrite), `--ignore-case`.
+| Flag | aria2c |
+|---|---|
+| `-O` | `--dir` + basename (absolute path) |
+| `-c` | resume |
+| `-t` | `-m` |
+| `-T` | `-t` |
+| `--connect-timeout` | — |
+| `--limit-rate` | `--max-overall-download-limit` |
+| `--bind-address` | `--interface` |
+| `-P` | `--dir` |
+| `-q` | `-q` |
+| `-d` | `--log-level=debug` |
+| `-o` / `-a` | `-l` |
+| `-i` | `-i` |
+| `-N` | `--conditional-get` |
+| `--header` | — |
+| `--referer` | — |
+| `-U` | — |
+| `--http-user` / `--http-password` | — |
+| `--proxy-user` / `--proxy-password` | `--all-proxy-user` / `--all-proxy-passwd` |
+| `--user` / `--password` | `--http-*` + `--ftp-*` |
+| `--no-cache` | `--http-no-cache` |
+| `--no-http-keep-alive` | — |
+| `--load-cookies` | — |
+| `--save-cookies` | — |
+| `--no-check-certificate` | — |
+| `--certificate` | — |
+| `--private-key` | — |
+| `--ca-certificate` | — |
+| `--ftp-user` / `--ftp-password` | — |
+| `--no-passive-ftp` | `--ftp-pasv=false` |
+| `--no-netrc` | — |
+| `--auth-no-challenge` | `--http-auth-challenge=false` |
+| `--wait` | `--retry-wait` |
 
-Fallback: `--content-disposition`, `--trust-server-names`,
-`--ca-directory`, non-PEM `--private-key-type`, `-r`, `-np`, `--spider`,
-`--background`, `--mirror`, upload/post, `--use-askpass`.
+#### No-op (accepted; aria2c default matches)
+
+| Flag | Note |
+|---|---|
+| `-v` | |
+| `-nv` | |
+| `--progress` | |
+| `--no-host-directories` | |
+| `--force-directories` | |
+| `--retry-connrefused` | |
+| `--no-clobber` | aria2c default refuses overwrite |
+| `--ignore-case` | |
+
+#### Fallback (aria2c cannot replicate)
+
+| Flag |
+|---|
+| `--content-disposition` |
+| `--trust-server-names` |
+| `--ca-directory` |
+| non-PEM `--private-key-type` |
+| `-r` |
+| `-np` |
+| `--spider` |
+| `--background` |
+| `--mirror` |
+| upload/post |
+| `--use-askpass` |
 
 ## Note
 
