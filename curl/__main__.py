@@ -22,7 +22,7 @@ def _orig_binary():
   return f"{PROG}-orig"
 
 def exec_orig():
-  print("Using curl:")
+  print("Using curl:", file=sys.stderr)
   cmd = [_orig_binary()] + [a for a in sys.argv[1:] if a != "--orig"]
   sys.exit(subprocess.run(cmd).returncode)
 
@@ -125,6 +125,7 @@ def main(args=sys.argv[1:]):
       or args.disallow_username_in_url):
     exec_orig(); return
   if (len(args.args) == 0 and args.orig is False and
+    args.output != "-" and  # "-": stdout — aria2c cannot stream to stdout
     (args.output != None or args.remote_name == True  or args.remote_name_all == True) and
     (args.cert_type == None or args.cert_type == "PEM") and
     (args.key_type == None or args.key_type == "PEM") and
@@ -283,7 +284,7 @@ def main(args=sys.argv[1:]):
         source = args.proto_default + "://" + source
       cmd.append(source)
 
-    print("Using aria2c:")
+    print("Using aria2c:", file=sys.stderr)
     sys.exit(subprocess.run(cmd).returncode)
 
   else:

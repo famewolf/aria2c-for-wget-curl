@@ -22,7 +22,7 @@ def _orig_binary():
   return f"{PROG}-orig"
 
 def exec_orig():
-  print("Using wget:")
+  print("Using wget:", file=sys.stderr)
   cmd = [_orig_binary()] + [a for a in sys.argv[1:] if a != "--orig"]
   sys.exit(subprocess.run(cmd).returncode)
 
@@ -119,6 +119,7 @@ def main(args=sys.argv[1:]):
 
   if (len(args.args) == 0 and args.orig is False and args.ca_directory is None and
     not args.content_disposition and not args.trust_server_names and
+    args.output_document != "-" and  # "-": stdout — aria2c cannot stream to stdout
     (args.private_key_type == None or args.private_key_type == "PEM")):
     # construct aria2c command
     cmd = []
@@ -254,7 +255,7 @@ def main(args=sys.argv[1:]):
     for source in args.source:
       cmd.append(source)
 
-    print("Using aria2c:")
+    print("Using aria2c:", file=sys.stderr)
     sys.exit(subprocess.run(cmd).returncode)
 
   else:
